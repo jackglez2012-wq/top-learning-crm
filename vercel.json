@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "prisma generate && next build",
+  "framework": "nextjs",
+  "crons": [
+    { "path": "/api/jobs/process", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/daily-metrics", "schedule": "5 0 * * *" }
+  ]
+}
