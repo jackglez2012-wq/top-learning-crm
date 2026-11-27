@@ -32,7 +32,7 @@ export function formatTime(value: Date | string | null | undefined) {
 
 export function formatMoney(cents: number | null | undefined, currency = 'MXN') {
   if (cents == null) return '—'
-  return new Intl.NumberFormat('es', {
+  return new Intl.NumberFormat('es-MX', {
     style: 'currency',
     currency,
     maximumFractionDigits: 0,
