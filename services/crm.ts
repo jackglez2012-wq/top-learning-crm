@@ -9,7 +9,24 @@ import { DEAL_STATUSES, PRIORITIES, TASK_STATUSES } from '@/lib/constants'
 import { prisma } from '@/lib/db'
 
 export const ACTIVITY_TYPES = ['NOTE', 'CALL', 'EMAIL', 'MEETING', 'STATUS_CHANGE'] as const
-export const DEFAULT_STAGES = ['Nuevo', 'En contacto', 'Propuesta', 'Ganado'] as const
+export const DEFAULT_STAGES = [
+  'Nuevo lead',
+  'Contactado',
+  'Interesado',
+  'Cotización enviada',
+  'Negociación',
+  'Cliente ganado',
+  'Cliente perdido',
+] as const
+
+/** Alias de las etapas del pipeline anterior, para no perder negocios al normalizar. */
+const LEGACY_STAGE_ALIASES: Record<string, string> = {
+  Nuevo: 'Nuevo lead',
+  'En contacto': 'Contactado',
+  Propuesta: 'Cotización enviada',
+  Ganado: 'Cliente ganado',
+  Perdido: 'Cliente perdido',
+}
 
 // ---------------------------------------------------------------------------
 // Esquemas Zod (entrada de las rutas API)
@@ -18,6 +35,9 @@ export const DEFAULT_STAGES = ['Nuevo', 'En contacto', 'Propuesta', 'Ganado'] as
 const optionalText = z.string().trim().max(4000).nullish()
 const optionalId = z.string().min(1).nullish()
 const optionalDate = z.coerce.date().nullish()
+const jsonObject = z
+  .record(z.unknown())
+  .refine((value) => !Array.isArray(value), 'Los atributos deben ser un objeto JSON')
 
 export const contactCreateSchema = z.object({
   name: z.string().trim().min(1, 'El nombre es obligatorio').max(160),
@@ -25,6 +45,7 @@ export const contactCreateSchema = z.object({
   phone: z.string().trim().max(40).nullish(),
   companyId: optionalId,
   notes: optionalText,
+  customAttributes: jsonObject.nullish(),
   tagIds: z.array(z.string().min(1)).optional(),
 })
 
@@ -221,6 +242,18 @@ function clean(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null
 }
 
+function jsonValue(value: Record<string, unknown> | null | undefined): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(value ?? {})) as Prisma.InputJsonValue
+}
+
+function normalizeDuplicateValue(value: string | null | undefined, field: 'email' | 'phone'): string {
+  if (!value) return ''
+  const trimmed = value.trim()
+  return field === 'phone'
+    ? trimmed.replace(/\D/g, '')
+    : trimmed.toLocaleLowerCase('es')
+}
+
 async function assertCompany(workspaceId: string, id: string | null | undefined) {
   if (!id) return
   const found = await prisma.company.findFirst({ where: { id, workspaceId }, select: { id: true } })
@@ -272,16 +305,47 @@ async function assertStage(workspaceId: string, id: string | null | undefined) {
 export interface ContactFilters {
   search?: string
   tagId?: string
+  /** Modo de búsqueda de posibles duplicados. Requiere `value`. */
+  duplicate?: 'email' | 'phone'
+  value?: string
+  /** Contacto a excluir (por ejemplo, el que se está editando). */
+  excludeId?: string
 }
 
-export async function listContacts(workspaceId: string, filters: ContactFilters = {}): Promise<ContactListItem[]> {
+export type ContactWithDuplicate = ContactListItem & { possibleDuplicate: boolean }
+
+export async function listContacts(
+  workspaceId: string,
+  filters: ContactFilters = {},
+): Promise<ContactWithDuplicate[]> {
   const where: Prisma.ContactWhereInput = { workspaceId }
   const search = filters.search?.trim()
   if (search) {
     where.OR = [{ name: { contains: search } }, { email: { contains: search } }, { phone: { contains: search } }]
   }
   if (filters.tagId) where.tags = { some: { tagId: filters.tagId } }
-  return prisma.contact.findMany({ where, include: contactListItemInclude, orderBy: { createdAt: 'desc' } })
+  if (filters.duplicate && filters.excludeId) where.id = { not: filters.excludeId }
+
+  const items = await prisma.contact.findMany({
+    where,
+    include: contactListItemInclude,
+    orderBy: { createdAt: 'desc' },
+  })
+
+  if (!filters.duplicate || !filters.value?.trim()) {
+    return items.map((item) => ({ ...item, possibleDuplicate: false }))
+  }
+
+  const target = normalizeDuplicateValue(filters.value, filters.duplicate)
+  return items.map((item) => {
+    const field = filters.duplicate ?? 'email'
+    const candidate = field === 'email' ? item.email : item.phone
+    const normalized = normalizeDuplicateValue(candidate, field)
+    return {
+      ...item,
+      possibleDuplicate: normalized.length > 0 && normalized === target,
+    }
+  })
 }
 
 export async function getContact(workspaceId: string, id: string): Promise<ContactDetail | null> {
@@ -299,6 +363,7 @@ export async function createContact(workspaceId: string, input: ContactCreateInp
       email: clean(input.email),
       phone: clean(input.phone),
       notes: clean(input.notes),
+      customAttributes: jsonValue(input.customAttributes),
       companyId: input.companyId || null,
       ...(tagIds.length > 0
         ? { tags: { create: tagIds.map((tagId) => ({ tag: { connect: { id: tagId } } })) } }
@@ -320,7 +385,7 @@ export async function updateContact(
   const tagIds = input.tagIds === undefined ? undefined : Array.from(new Set(input.tagIds))
   if (tagIds) await assertTags(workspaceId, tagIds)
 
-  const { tagIds: _ignored, companyId, name, email, phone, notes } = input
+  const { tagIds: _ignored, companyId, name, email, phone, notes, customAttributes } = input
   return prisma.$transaction(async (tx) => {
     if (tagIds) await tx.contactTag.deleteMany({ where: { contactId: id } })
     if (tagIds && tagIds.length > 0) {
@@ -335,6 +400,9 @@ export async function updateContact(
         ...(email !== undefined ? { email: clean(email) } : {}),
         ...(phone !== undefined ? { phone: clean(phone) } : {}),
         ...(notes !== undefined ? { notes: clean(notes) } : {}),
+        ...(customAttributes !== undefined
+          ? { customAttributes: jsonValue(customAttributes) }
+          : {}),
         ...(companyId !== undefined ? { companyId: companyId || null } : {}),
       },
       include: contactListItemInclude,
@@ -419,14 +487,93 @@ export async function getDefaultPipeline(workspaceId: string) {
 
 export async function ensureDefaultPipeline(workspaceId: string) {
   const existing = await getDefaultPipeline(workspaceId)
-  if (existing) return existing
-  return prisma.pipeline.create({
-    data: {
-      workspaceId,
-      name: 'Ventas',
-      isDefault: true,
-      stages: { create: DEFAULT_STAGES.map((name, position) => ({ name, position })) },
-    },
+  if (!existing) {
+    return prisma.pipeline.create({
+      data: {
+        workspaceId,
+        name: 'Ventas',
+        isDefault: true,
+        stages: { create: DEFAULT_STAGES.map((name, position) => ({ name, position })) },
+      },
+      include: { stages: { orderBy: { position: 'asc' } } },
+    })
+  }
+
+  // Los pipelines creados antes de la Fase 2 tenían otras etapas. Los
+  // normalizamos sin borrar negocios: las etapas antiguas se renombran (su id
+  // se conserva), las que faltan se crean y se reordena el tablero.
+  const current = [...existing.stages].sort((a, b) => a.position - b.position)
+  const canonical = new Set<string>(DEFAULT_STAGES)
+  const targets = new Map<string, string>()
+  const used = new Set<string>()
+  for (const stage of current) {
+    const name = canonical.has(stage.name) ? stage.name : LEGACY_STAGE_ALIASES[stage.name]
+    if (name && !used.has(name)) {
+      used.add(name)
+      targets.set(stage.id, name)
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const stage of current) {
+      const target = targets.get(stage.id)
+      if (target && target !== stage.name) {
+        await tx.pipelineStage.update({ where: { id: stage.id }, data: { name: target } })
+      }
+    }
+
+    let nextPosition = current.reduce((max, stage) => Math.max(max, stage.position), -1) + 1
+    for (const name of DEFAULT_STAGES) {
+      if (used.has(name)) continue
+      await tx.pipelineStage.create({
+        data: { pipelineId: existing.id, name, position: nextPosition++ },
+      })
+    }
+
+    const fallback = await tx.pipelineStage.findFirst({
+      where: { pipelineId: existing.id, name: DEFAULT_STAGES[0] },
+      select: { id: true },
+    })
+    if (fallback) {
+      const extras = await tx.pipelineStage.findMany({
+        where: { pipelineId: existing.id, name: { notIn: [...DEFAULT_STAGES] } },
+        select: { id: true },
+      })
+      for (const extra of extras) {
+        // Ningún negocio se pierde: se reasigna a la primera etapa canónica.
+        await tx.deal.updateMany({
+          where: { stageId: extra.id },
+          data: { stageId: fallback.id },
+        })
+        await tx.pipelineStage.delete({ where: { id: extra.id } })
+      }
+    }
+
+    const all = await tx.pipelineStage.findMany({
+      where: { pipelineId: existing.id },
+      orderBy: { position: 'asc' },
+    })
+    const orderOf = (name: string) => {
+      const index = DEFAULT_STAGES.indexOf(name as (typeof DEFAULT_STAGES)[number])
+      return index === -1 ? DEFAULT_STAGES.length : index
+    }
+    const ordered = [...all].sort(
+      (a, b) => orderOf(a.name) - orderOf(b.name) || a.position - b.position,
+    )
+    // Posiciones temporales para no violar @@unique([pipelineId, position]).
+    for (const [index, stage] of ordered.entries()) {
+      await tx.pipelineStage.update({
+        where: { id: stage.id },
+        data: { position: 1000 + index },
+      })
+    }
+    for (const [index, stage] of ordered.entries()) {
+      await tx.pipelineStage.update({ where: { id: stage.id }, data: { position: index } })
+    }
+  })
+
+  return prisma.pipeline.findFirstOrThrow({
+    where: { id: existing.id },
     include: { stages: { orderBy: { position: 'asc' } } },
   })
 }

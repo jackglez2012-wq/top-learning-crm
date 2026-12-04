@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+  Tipografía: Inter se carga desde next/font/google en app/layout.tsx y se
+  expone como --font-inter. Esta pila de sistema documentada es el fallback
+  (ver tailwind.config.ts → fontFamily).
+*/
 @layer base {
   :root {
     color-scheme: light;
@@ -12,12 +17,76 @@
   }
 
   body {
-    @apply bg-neutral-100 text-ink;
-    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-      'Helvetica Neue', Arial, sans-serif;
+    @apply bg-bone font-sans text-ink antialiased;
   }
 
   ::selection {
-    @apply bg-accent-border text-ink;
+    @apply bg-accent-soft text-deep;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0866ff;
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+  }
+}
+
+@layer components {
+  /* Estado de carga: bloque gris con un brillo suave y sin gradientes. */
+  .skeleton {
+    @apply relative overflow-hidden rounded-md bg-line;
+  }
+
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-color: #ffffff;
+    opacity: 0;
+    animation: skeleton-glow 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-glow {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

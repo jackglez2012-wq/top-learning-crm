@@ -17,6 +17,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Search
     channel: first(params.channel) || undefined,
     status: first(params.status) || undefined,
     assigneeId: first(params.assigneeId) || undefined,
+    mode: first(params.mode) || undefined,
+    teamId: first(params.teamId) || undefined,
     search: first(params.search) || undefined,
     tagId: first(params.tagId) || undefined,
     unread: unread === 'true' || unread === '1',
@@ -25,6 +27,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Search
   return (
     <Inbox
       initialFilters={initialFilters}
+      initialConversationId={first(params.conversation) || null}
       currentUserId={session.user.id}
       isAdmin={session.role === 'OWNER' || session.role === 'ADMIN'}
     />

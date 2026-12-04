@@ -10,6 +10,7 @@ import { getAiProvider } from '@/lib/ai/provider'
 import { buildSuggestionPrompt, PROMPT_VERSION, type SuggestionKind } from '@/lib/ai/prompts'
 import { indexArticle, searchKnowledge } from '@/lib/ai/rag'
 import { publishEvent } from '@/lib/realtime/publish'
+import { deliverWebhook } from '@/services/n8n'
 
 const WORKER_ID = `worker-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
 const LEASE_MS = 5 * 60 * 1000
@@ -40,7 +41,7 @@ async function claimJob(): Promise<string | null> {
 
   const claimed = await prisma.job.updateMany({
     where: { id: job.id, status: 'PENDING' },
-    data: { status: 'PROCESSING', lockedAt: new Date(), lockedBy: WORKER_ID, attempts: { increment: 1 } },
+    data: { status: 'PROCESSING', lockedAt: new Date(), lockedBy: WORKER_ID },
   })
   return claimed.count === 1 ? job.id : null
 }
@@ -54,6 +55,22 @@ async function sendMessageJob(payload: Payload): Promise<void> {
   })
   if (!message || message.isInternal || !message.integration) return
   if (message.status === 'SENT' || message.status === 'DELIVERED' || message.status === 'READ') return
+
+  // Comprobación final en servidor: si el operador pasó a modo humano mientras
+  // n8n procesaba, la respuesta automática NO debe salir al cliente.
+  const automated = ['AUTOMATION', 'API', 'BOT'].includes(message.origin)
+  if (automated && message.conversation.mode === 'HUMAN') {
+    await prisma.message.update({
+      where: { id: message.id },
+      data: { status: 'FAILED', error: 'Modo humano: respuesta automática cancelada' },
+    })
+    await publishEvent(message.workspaceId, 'message.updated', {
+      messageId: message.id,
+      conversationId: message.conversationId,
+      status: 'FAILED',
+    })
+    return
+  }
 
   const adapter = getAdapter(message.integration.channel)
   if (!adapter) throw new Error(`No hay adaptador para ${message.integration.channel}`)
@@ -91,6 +108,7 @@ async function aiSuggestionJob(job: { workspaceId: string | null; id: string }, 
     include: { integration: { select: { channel: true } } },
   })
   if (!conversation) return
+  if (conversation.mode === 'HUMAN') return
 
   const messages = await prisma.message.findMany({
     where: { conversationId, isInternal: false },
@@ -217,6 +235,12 @@ async function execute(job: {
     case 'SYNC_CHANNEL':
       await syncChannelJob(job.workspaceId, payload)
       break
+    case 'WEBHOOK_DELIVERY': {
+      const deliveryId = str(payload, 'deliveryId')
+      // deliverWebhook ya registra attempts/estado en WebhookDelivery.
+      if (deliveryId) await deliverWebhook(deliveryId)
+      break
+    }
     default:
       throw new Error(`Tipo de job desconocido: ${job.kind}`)
   }

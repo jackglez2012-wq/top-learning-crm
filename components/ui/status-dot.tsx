@@ -5,17 +5,17 @@ export interface StatusDotProps {
   className?: string
 }
 
-const GREEN = new Set(['CONNECTED', 'OPEN', 'DONE'])
-const ORANGE = new Set(['PENDING'])
-const RED = new Set(['ERROR'])
+const GREEN = new Set(['CONNECTED', 'OPEN', 'DONE', 'RESOLVED', 'PUBLISHED'])
+const BLUE = new Set(['PENDING', 'IN_PROGRESS', 'CONNECTING'])
+const RED = new Set(['ERROR', 'FAILED', 'EXPIRED', 'CANCELLED'])
 
 export function StatusDot({ status, className }: StatusDotProps) {
   const tone = GREEN.has(status)
     ? 'bg-green-500'
-    : ORANGE.has(status)
+    : BLUE.has(status)
       ? 'bg-accent'
       : RED.has(status)
-        ? 'bg-red-500'
+        ? 'bg-cherry'
         : 'bg-neutral-400'
 
   return (

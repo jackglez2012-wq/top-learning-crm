@@ -5,18 +5,20 @@ import { Search } from 'lucide-react'
 import { CHANNELS, STATUS_LABELS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { Button, Input, Select } from '@/components/ui'
-import type { InboxFilters, TagOption, UserOption } from './types'
+import { MODE_LABELS } from './format'
+import type { InboxFilters, TagOption, TeamOption, UserOption } from './types'
 
 interface FiltersBarProps {
   filters: InboxFilters
   onChange: (filters: InboxFilters) => void
   agents: UserOption[]
+  teams: TeamOption[]
   tags: TagOption[]
 }
 
 const controlClass = 'h-9 py-0 text-xs'
 
-export function FiltersBar({ filters, onChange, agents, tags }: FiltersBarProps) {
+export function FiltersBar({ filters, onChange, agents, teams, tags }: FiltersBarProps) {
   const [search, setSearch] = useState(filters.search ?? '')
 
   useEffect(() => {
@@ -73,7 +75,32 @@ export function FiltersBar({ filters, onChange, agents, tags }: FiltersBarProps)
           <option value="">Todos los estados</option>
           {['OPEN', 'PENDING', 'RESOLVED', 'CLOSED'].map((status) => (
             <option key={status} value={status}>
-              {status === 'OPEN' ? 'Abiertas' : STATUS_LABELS[status]}
+              {STATUS_LABELS[status] ?? status}
+            </option>
+          ))}
+        </Select>
+
+        <Select
+          aria-label="Modo"
+          value={filters.mode ?? ''}
+          onChange={(event) => set({ mode: event.target.value || undefined })}
+          className={controlClass}
+        >
+          <option value="">Todos los modos</option>
+          <option value="AUTOMATIC">{MODE_LABELS.AUTOMATIC}</option>
+          <option value="HUMAN">{MODE_LABELS.HUMAN}</option>
+        </Select>
+
+        <Select
+          aria-label="Equipo"
+          value={filters.teamId ?? ''}
+          onChange={(event) => set({ teamId: event.target.value || undefined })}
+          className={controlClass}
+        >
+          <option value="">Todos los equipos</option>
+          {teams.map((team) => (
+            <option key={team.id} value={team.id}>
+              {team.name}
             </option>
           ))}
         </Select>

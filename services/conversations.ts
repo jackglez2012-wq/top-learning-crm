@@ -13,11 +13,14 @@ export const conversationInclude = {
       phone: true,
       avatarUrl: true,
       notes: true,
+      customAttributes: true,
       company: { select: { id: true, name: true } },
+      tags: { include: { tag: true } },
     },
   },
   integration: { select: { id: true, channel: true, name: true, status: true } },
   assignee: { select: { id: true, name: true } },
+  team: { select: { id: true, name: true } },
   tags: { include: { tag: true } },
   messages: { orderBy: { createdAt: 'desc' }, take: 1 },
   _count: { select: { messages: true } },
@@ -32,6 +35,9 @@ export interface ListConversationsInput {
   channel?: string
   status?: string
   assigneeId?: string
+  mode?: string
+  teamId?: string
+  contactId?: string
   unread?: boolean
   search?: string
   tagId?: string
@@ -54,6 +60,9 @@ export async function listConversations(input: ListConversationsInput): Promise<
   if (input.channel) where.integration = { channel: input.channel }
   if (input.status) where.status = input.status
   if (input.assigneeId) where.assigneeId = input.assigneeId
+  if (input.mode) where.mode = input.mode
+  if (input.teamId) where.teamId = input.teamId
+  if (input.contactId) where.contactId = input.contactId
   if (input.unread) where.unreadCount = { gt: 0 }
   if (input.tagId) where.tags = { some: { tagId: input.tagId } }
 
@@ -113,6 +122,8 @@ export async function getConversation(
 export interface UpdateConversationInput {
   workspaceId: string
   id: string
+  mode?: string
+  teamId?: string | null
   status?: string
   priority?: string
   assigneeId?: string | null
@@ -128,6 +139,10 @@ export async function updateConversation(
   })
   if (!current) throw new HttpError(404, 'Conversación no encontrada', 'NOT_FOUND')
 
+  if (input.mode !== undefined && input.mode !== 'AUTOMATIC' && input.mode !== 'HUMAN') {
+    throw new HttpError(400, 'Modo de conversación no válido', 'INVALID_MODE')
+  }
+
   if (input.assigneeId) {
     const membership = await prisma.membership.findFirst({
       where: {
@@ -142,7 +157,19 @@ export async function updateConversation(
     }
   }
 
+  if (input.teamId) {
+    const team = await prisma.team.findFirst({
+      where: { id: input.teamId, workspaceId: input.workspaceId },
+      select: { id: true },
+    })
+    if (!team) throw new HttpError(400, 'El equipo no pertenece a este workspace', 'INVALID_TEAM')
+  }
+
   const data: Prisma.ConversationUpdateInput = {}
+  if (input.mode !== undefined) data.mode = input.mode
+  if (input.teamId !== undefined) {
+    data.team = input.teamId ? { connect: { id: input.teamId } } : { disconnect: true }
+  }
   if (input.status !== undefined) {
     data.status = input.status
     // Al resolver o cerrar se registra el momento; al reabrir se limpia.
@@ -156,8 +183,12 @@ export async function updateConversation(
   await prisma.conversation.update({ where: { id: current.id }, data })
   await publishEvent(input.workspaceId, 'conversation.updated', {
     conversationId: current.id,
+    mode: input.mode,
+    teamId: input.teamId,
     status: input.status,
+    priority: input.priority,
     assigneeId: input.assigneeId,
+    subject: input.subject,
   })
 
   const updated = await getConversation(input.workspaceId, current.id)

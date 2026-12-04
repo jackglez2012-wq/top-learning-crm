@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { AlertCircle, Building2, Lock, Mail, User } from 'lucide-react'
+import { ArrowRight, Building2, Lock, Mail, User } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { Button, Input } from '@/components/ui'
+import { Button, InlineNotice, Input } from '@/components/ui'
 
 type Mode = 'login' | 'register'
 
@@ -84,7 +84,7 @@ export default function LoginPage() {
         return
       }
 
-      window.location.href = '/inbox'
+      window.location.href = '/dashboard'
     } catch {
       setError('No se pudo conectar con el servidor. Intenta de nuevo.')
     } finally {
@@ -93,34 +93,28 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-100 px-4 py-10">
+    <main className="flex min-h-screen items-center justify-center bg-bone px-4 py-10">
       <div className="w-full max-w-md">
-        <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-          <div className="border-b border-neutral-200 px-6 py-6 text-center">
-            <div className="mb-4 flex items-center justify-center gap-2">
-              <span className="text-xl font-semibold tracking-tight text-ink">Conversa</span>
-              <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+        <div className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
+          <div className="border-b border-line px-6 py-7 text-center">
+            <div className="mb-5 flex items-center justify-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm font-semibold text-white">
+                C
+              </span>
+              <span className="text-lg font-semibold tracking-tight text-navy">Conversa</span>
             </div>
-            <h1 className="text-lg font-semibold tracking-tight text-ink">
+            <h1 className="text-lg font-semibold tracking-tight text-navy">
               {isRegister ? 'Crea tu espacio de trabajo' : 'Bienvenido de nuevo'}
             </h1>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mt-1.5 text-sm text-ink-muted">
               {isRegister
                 ? 'Configura tu cuenta para empezar a conversar.'
-                : 'Inicia sesión para acceder a tu bandeja.'}
+                : 'Inicia sesión para acceder a tu panel.'}
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4 px-6 py-6">
-            {error && (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{error}</span>
-              </div>
-            )}
+            {error && <InlineNotice tone="error">{error}</InlineNotice>}
 
             {isRegister && (
               <Field label="Nombre completo" htmlFor="name" icon={User}>
@@ -182,20 +176,17 @@ export default function LoginPage() {
             )}
 
             <Button type="submit" disabled={loading} className="h-11 w-full">
-              {loading
-                ? 'Un momento…'
-                : isRegister
-                  ? 'Crear cuenta'
-                  : 'Iniciar sesión'}
+              {loading ? 'Un momento…' : isRegister ? 'Crear cuenta' : 'Iniciar sesión'}
+              {!loading && <ArrowRight aria-hidden="true" className="h-4 w-4" />}
             </Button>
           </form>
 
-          <div className="border-t border-neutral-200 px-6 py-4 text-center text-sm text-ink-muted">
+          <div className="border-t border-line px-6 py-4 text-center text-sm text-ink-muted">
             {isRegister ? '¿Ya tienes una cuenta? ' : '¿Aún no tienes cuenta? '}
             <button
               type="button"
               onClick={() => switchMode(isRegister ? 'login' : 'register')}
-              className="font-medium text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="font-medium text-accent transition-colors duration-150 hover:text-deep hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {isRegister ? 'Inicia sesión' : 'Crear cuenta'}
             </button>
@@ -206,6 +197,6 @@ export default function LoginPage() {
           Conversa CRM · Un solo inbox para todos tus canales
         </p>
       </div>
-    </div>
+    </main>
   )
 }

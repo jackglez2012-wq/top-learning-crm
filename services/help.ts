@@ -347,6 +347,9 @@ export async function getPublicWorkspace(options: { workspaceSlug?: string; sess
     })
     if (found) return found
   }
+  if (process.env.NODE_ENV === 'production') {
+    throw new HttpError(404, 'Centro de ayuda no configurado: falta ?workspace=', 'NO_WORKSPACE')
+  }
   const first = await prisma.workspace.findFirst({ orderBy: { createdAt: 'asc' }, select })
   if (!first) throw new HttpError(404, 'No hay un workspace configurado', 'NO_WORKSPACE')
   return first

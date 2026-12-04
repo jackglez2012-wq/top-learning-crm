@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { HttpError, readJson, withErrors } from '@/lib/api'
 import { requireUser } from '@/lib/auth'
-import { CONVERSATION_STATUSES, PRIORITIES } from '@/lib/constants'
+import { CONVERSATION_MODES, CONVERSATION_STATUSES, PRIORITIES } from '@/lib/constants'
 import { apiOk } from '@/lib/utils'
 import { getConversation, updateConversation } from '@/services/conversations'
 
 const patchSchema = z.object({
+  mode: z.enum(CONVERSATION_MODES).optional(),
+  teamId: z.string().min(1).nullable().optional(),
   status: z.enum(CONVERSATION_STATUSES).optional(),
   priority: z.enum(PRIORITIES).optional(),
   assigneeId: z.string().min(1).nullable().optional(),

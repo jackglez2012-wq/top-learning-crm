@@ -29,7 +29,7 @@ export function WebhookCopy({ url, className, disabled = false }: WebhookCopyPro
   return (
     <div className={cn('flex min-w-0 items-center gap-2', className)}>
       <code
-        className="min-w-0 flex-1 truncate rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-ink-soft"
+        className="min-w-0 flex-1 truncate rounded-lg border border-line bg-bone px-3 py-2 text-xs text-ink-soft"
         title={url}
       >
         {disabled ? 'Disponible al guardar la integración' : url}

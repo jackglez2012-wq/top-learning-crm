@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-lg border border-neutral-200 bg-white', className)}
+      className={cn('rounded-xl border border-line bg-white shadow-card', className)}
       {...props}
     />
   )
@@ -13,7 +13,7 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('flex flex-col gap-1 border-b border-neutral-200 px-5 py-4', className)}
+      className={cn('flex flex-col gap-1 border-b border-line px-5 py-4', className)}
       {...props}
     />
   )
@@ -22,7 +22,7 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn('text-base font-semibold tracking-tight text-ink', className)}
+      className={cn('text-base font-semibold tracking-tight text-navy', className)}
       {...props}
     />
   )

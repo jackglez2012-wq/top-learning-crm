@@ -7,9 +7,9 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 async function handle(request: Request) {
-  const secret = process.env.CRON_SECRET
-  if (secret && process.env.NODE_ENV === 'production') {
-    if (request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (process.env.NODE_ENV === 'production') {
+    const secret = process.env.CRON_SECRET
+    if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
       return apiError('UNAUTHORIZED', 'Token de cron inválido', 401)
     }
   }

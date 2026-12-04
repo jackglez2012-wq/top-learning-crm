@@ -2,25 +2,29 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { useConversations } from '@/hooks/use-conversations'
 import { useEventStream, type StreamEvent } from '@/hooks/use-event-stream'
 import { apiFetch, errorMessage } from './api'
 import { ContactPanel } from './contact-panel'
 import { ConversationPanel } from './conversation-panel'
 import { FiltersBar } from './filters-bar'
 import { InboxList } from './inbox-list'
+import { useInboxConversations } from './use-inbox-conversations'
 import type {
   ConversationView,
   InboxFilters,
+  InboxOptions,
   MessageListResult,
   MessageView,
   MobileTab,
   TagOption,
+  TeamOption,
   UserOption,
 } from './types'
 
 interface InboxProps {
   initialFilters?: InboxFilters
+  /** Hilo abierto desde un enlace (por ejemplo /contacts/[id] → /inbox?conversation=…). */
+  initialConversationId?: string | null
   currentUserId?: string
   isAdmin?: boolean
 }
@@ -34,20 +38,28 @@ function asArray<T>(value: unknown): T[] {
   return []
 }
 
-export function Inbox({ initialFilters = {}, currentUserId, isAdmin = false }: InboxProps) {
+export function Inbox({
+  initialFilters = {},
+  initialConversationId = null,
+  currentUserId,
+  isAdmin = false,
+}: InboxProps) {
   const [filters, setFilters] = useState<InboxFilters>(initialFilters)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialConversationId)
+  const [pinned, setPinned] = useState<ConversationView | null>(null)
   const [messages, setMessages] = useState<MessageView[]>([])
   const [messagesLoading, setMessagesLoading] = useState(false)
+  const [messagesError, setMessagesError] = useState<string | null>(null)
   const [messagesVersion, setMessagesVersion] = useState(0)
   const [sending, setSending] = useState(false)
   const [agents, setAgents] = useState<UserOption[]>([])
+  const [teams, setTeams] = useState<TeamOption[]>([])
   const [tags, setTags] = useState<TagOption[]>([])
   const [globalError, setGlobalError] = useState<string | null>(null)
-  const [mobileTab, setMobileTab] = useState<MobileTab>('list')
+  const [mobileTab, setMobileTab] = useState<MobileTab>(initialConversationId ? 'thread' : 'list')
 
   const { conversations, total, hasMore, loading, error, reload, loadMore } =
-    useConversations(filters)
+    useInboxConversations(filters)
 
   // Refleja los filtros en la URL sin provocar una navegación completa.
   useEffect(() => {
@@ -55,32 +67,63 @@ export function Inbox({ initialFilters = {}, currentUserId, isAdmin = false }: I
     if (filters.channel) params.set('channel', filters.channel)
     if (filters.status) params.set('status', filters.status)
     if (filters.assigneeId) params.set('assigneeId', filters.assigneeId)
+    if (filters.mode) params.set('mode', filters.mode)
+    if (filters.teamId) params.set('teamId', filters.teamId)
     if (filters.search) params.set('search', filters.search)
     if (filters.tagId) params.set('tagId', filters.tagId)
     if (filters.unread) params.set('unread', 'true')
+    if (selectedId && selectedId === initialConversationId) params.set('conversation', selectedId)
     const query = params.toString()
     window.history.replaceState(
       null,
       '',
       query ? `${window.location.pathname}?${query}` : window.location.pathname,
     )
-  }, [filters])
+  }, [filters, selectedId, initialConversationId])
 
   useEffect(() => {
-    void apiFetch<unknown>('/api/users?limit=100')
-      .then((data) => setAgents(asArray<UserOption>(data)))
-      .catch(() => setAgents([]))
+    void apiFetch<InboxOptions>('/api/conversations/options')
+      .then((options) => {
+        setAgents(options.agents ?? [])
+        setTeams(options.teams ?? [])
+      })
+      .catch(() => {
+        setAgents([])
+        setTeams([])
+      })
     void apiFetch<unknown>('/api/tags')
       .then((data) => setTags(asArray<TagOption>(data)))
       .catch(() => setTags([]))
   }, [])
 
+  // Un enlace profundo puede apuntar a un hilo filtrado fuera de la lista: lo
+  // cargamos aparte para poder abrirlo de todos modos.
   useEffect(() => {
-    if (conversations.length === 0) return
-    if (!conversations.some((conversation) => conversation.id === selectedId)) {
-      setSelectedId(conversations[0].id)
+    if (!initialConversationId) return
+    const controller = new AbortController()
+    void apiFetch<ConversationView>(`/api/conversations/${initialConversationId}`, {
+      signal: controller.signal,
+    })
+      .then((data) => {
+        if (controller.signal.aborted) return
+        setPinned(data)
+        setSelectedId(data.id)
+      })
+      .catch((caught) => {
+        if (!controller.signal.aborted) setGlobalError(errorMessage(caught))
+      })
+    return () => controller.abort()
+  }, [initialConversationId])
+
+  useEffect(() => {
+    if (!selectedId) {
+      if (conversations.length > 0) setSelectedId(conversations[0].id)
+      return
     }
-  }, [conversations, selectedId])
+    if (conversations.some((conversation) => conversation.id === selectedId)) return
+    if (pinned?.id === selectedId) return
+    setSelectedId(conversations[0]?.id ?? null)
+  }, [conversations, selectedId, pinned])
 
   useEffect(() => {
     if (!selectedId) {
@@ -89,13 +132,14 @@ export function Inbox({ initialFilters = {}, currentUserId, isAdmin = false }: I
     }
     const controller = new AbortController()
     setMessagesLoading(true)
+    setMessagesError(null)
     void apiFetch<MessageListResult>(
       `/api/conversations/${selectedId}/messages?limit=100`,
       { signal: controller.signal },
     )
       .then((result) => setMessages(result.items))
       .catch((caught) => {
-        if (!controller.signal.aborted) setGlobalError(errorMessage(caught))
+        if (!controller.signal.aborted) setMessagesError(errorMessage(caught))
       })
       .finally(() => {
         if (!controller.signal.aborted) setMessagesLoading(false)
@@ -127,58 +171,61 @@ export function Inbox({ initialFilters = {}, currentUserId, isAdmin = false }: I
   )
   useEventStream(handleStreamEvent)
 
-  const selected = conversations.find((conversation) => conversation.id === selectedId) ?? null
+  const selected =
+    conversations.find((conversation) => conversation.id === selectedId) ??
+    (pinned?.id === selectedId ? pinned : null)
 
   async function patchConversation(patch: Record<string, unknown>) {
     if (!selectedId) return
-    await apiFetch(`/api/conversations/${selectedId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
+    try {
+      await apiFetch(`/api/conversations/${selectedId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      })
+      if (pinned?.id === selectedId) {
+        const refreshed = await apiFetch<ConversationView>(`/api/conversations/${selectedId}`)
+        setPinned(refreshed)
+      }
+      await reload()
+    } catch (caught) {
+      setGlobalError(errorMessage(caught))
+      throw caught
+    }
+  }
+
+  async function handleSend(body: string, isInternal: boolean) {
+    if (!selectedId) return
+    setSending(true)
+    try {
+      const created = await apiFetch<MessageView>(
+        `/api/conversations/${selectedId}/messages`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ body, isInternal, origin: 'HUMAN' }),
+        },
+      )
+      setMessages((previous) => [...previous, created])
+      await reload()
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleModeChange = async (mode: string) => patchConversation({ mode })
+  const handleTeamChange = async (teamId: string | null) => patchConversation({ teamId })
+  const handleStatusChange = async (status: string) => patchConversation({ status })
+  const handleReopen = async () => patchConversation({ status: 'OPEN' })
+  const handleAssign = async (assigneeId: string | null) => patchConversation({ assigneeId })
+
+  async function handleToggleTag(tagId: string) {
+    if (!selectedId) return
+    const isActive = selected?.tags.some((relation) => relation.tag.id === tagId) ?? false
+    await apiFetch(`/api/conversations/${selectedId}/tags`, {
+      method: isActive ? 'DELETE' : 'POST',
+      body: JSON.stringify({ tagId }),
     })
     await reload()
   }
-
-  const handleSend = useCallback(
-    async (body: string, isInternal: boolean) => {
-      if (!selectedId) return
-      setSending(true)
-      try {
-        const created = await apiFetch<MessageView>(
-          `/api/conversations/${selectedId}/messages`,
-          { method: 'POST', body: JSON.stringify({ body, isInternal }) },
-        )
-        setMessages((previous) => [...previous, created])
-        await reload()
-      } finally {
-        setSending(false)
-      }
-    },
-    [selectedId, reload],
-  )
-
-  const handleResolve = useCallback(async () => {
-    await patchConversation({ status: 'RESOLVED' })
-  }, [selectedId, reload]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleAssign = useCallback(
-    async (assigneeId: string | null) => {
-      await patchConversation({ assigneeId })
-    },
-    [selectedId, reload], // eslint-disable-line react-hooks/exhaustive-deps
-  )
-
-  const handleToggleTag = useCallback(
-    async (tagId: string) => {
-      if (!selectedId) return
-      const isActive = selected?.tags.some((relation) => relation.tag.id === tagId) ?? false
-      await apiFetch(`/api/conversations/${selectedId}/tags`, {
-        method: isActive ? 'DELETE' : 'POST',
-        body: JSON.stringify({ tagId }),
-      })
-      await reload()
-    },
-    [selectedId, selected, reload],
-  )
 
   function selectConversation(id: string) {
     setSelectedId(id)
@@ -225,7 +272,13 @@ export function Inbox({ initialFilters = {}, currentUserId, isAdmin = false }: I
             mobileTab !== 'list' && 'hidden lg:flex',
           )}
         >
-          <FiltersBar filters={filters} onChange={setFilters} agents={agents} tags={tags} />
+          <FiltersBar
+            filters={filters}
+            onChange={setFilters}
+            agents={agents}
+            teams={teams}
+            tags={tags}
+          />
           <InboxList
             conversations={conversations}
             selectedId={selectedId}
@@ -235,6 +288,7 @@ export function Inbox({ initialFilters = {}, currentUserId, isAdmin = false }: I
             hasMore={hasMore}
             onSelect={selectConversation}
             onLoadMore={() => void loadMore()}
+            onRetry={() => void reload()}
           />
         </section>
 
@@ -243,18 +297,29 @@ export function Inbox({ initialFilters = {}, currentUserId, isAdmin = false }: I
             conversation={selected}
             messages={messages}
             loading={messagesLoading}
+            messagesError={messagesError}
             sending={sending}
             agents={agents}
+            teams={teams}
             tags={tags}
             onSend={handleSend}
-            onResolve={handleResolve}
+            onModeChange={handleModeChange}
+            onTeamChange={handleTeamChange}
+            onStatusChange={handleStatusChange}
+            onReopen={handleReopen}
             onAssign={handleAssign}
             onToggleTag={handleToggleTag}
+            onRetryMessages={() => setMessagesVersion((version) => version + 1)}
           />
         </section>
 
         <section className={cn('min-h-0', mobileTab !== 'contact' && 'hidden xl:block')}>
-          <ContactPanel conversation={selected} tags={tags} onToggleTag={handleToggleTag} />
+          <ContactPanel
+            conversation={selected}
+            tags={tags}
+            onToggleTag={handleToggleTag}
+            onContactUpdated={() => void reload()}
+          />
         </section>
       </div>
     </div>

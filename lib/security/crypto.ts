@@ -50,8 +50,8 @@ function loadKey(): { key: Buffer; fromEnv: boolean } {
     }
   }
   if (process.env.NODE_ENV === 'production') {
-    // Aviso único, sin secretos.
-    console.warn('[crypto] ENCRYPTION_KEY ausente o inválida: usando clave de desarrollo')
+    // Nunca guardar credenciales con una clave pública en producción.
+    throw new Error('ENCRYPTION_KEY ausente o inválida: se requieren 32 bytes en base64')
   }
   cachedKey = { key: DEV_KEY, fromEnv: false }
   return cachedKey

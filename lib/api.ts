@@ -11,12 +11,34 @@ export class HttpError extends Error {
   }
 }
 
-/** Envuelve un Route Handler y convierte errores conocidos al formato { error }. */
+const PUBLIC_API_PATHS = [
+  '/api/auth/',
+  '/api/health',
+  '/api/webhooks/',
+  '/api/cron/',
+  '/api/jobs/',
+  '/api/stream',
+  '/api/n8n/',
+]
+
+/**
+ * Envuelve un Route Handler y convierte errores conocidos al formato { error }.
+ * Además, las rutas /api protegidas devuelven 401 JSON (no un redirect HTML)
+ * cuando no hay cookie de sesión: así los clientes y n8n reciben errores claros.
+ */
 export function withErrors<T extends unknown[]>(
   handler: (...args: T) => Promise<Response>,
 ): (...args: T) => Promise<Response> {
   return async (...args: T) => {
     try {
+      const request = args[0]
+      if (request instanceof Request) {
+        const path = new URL(request.url).pathname
+        const isProtectedApi = path.startsWith('/api/') && !PUBLIC_API_PATHS.some((p) => path.startsWith(p))
+        if (isProtectedApi && !request.headers.get('cookie')?.includes('conversa_session=')) {
+          return apiError('UNAUTHORIZED', 'Sesión requerida', 401)
+        }
+      }
       return await handler(...args)
     } catch (error) {
       // Next.js usa excepciones especiales para redirect()/notFound(): hay que propagarlas.
@@ -28,9 +50,8 @@ export function withErrors<T extends unknown[]>(
         return apiError(error.code, error.message, error.status)
       }
       if (error instanceof Response) return error
-      const message = error instanceof Error ? error.message : 'Error inesperado'
-      console.error('[api]', message)
-      return apiError('INTERNAL_ERROR', message, 500)
+      console.error('[api]', error)
+      return apiError('INTERNAL_ERROR', 'Error interno del servidor', 500)
     }
   }
 }

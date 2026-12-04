@@ -68,7 +68,21 @@ export function ContactDetailView({ contact, companies, tags }: ContactDetailPro
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/tasks?contactId=${encodeURIComponent(contact.id)}`}
+            title={`Nueva tarea para ${contact.name}`}
+            className="inline-flex h-8 max-w-[14rem] items-center justify-center truncate rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-ink hover:bg-neutral-50"
+          >
+            Nueva tarea · {contact.name}
+          </Link>
+          <Link
+            href={`/deals?contactId=${encodeURIComponent(contact.id)}`}
+            title={`Nuevo negocio con ${contact.name}`}
+            className="inline-flex h-8 max-w-[14rem] items-center justify-center truncate rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-ink hover:bg-neutral-50"
+          >
+            Nuevo negocio · {contact.name}
+          </Link>
           <Button variant="secondary" size="sm" onClick={() => setFormOpen(true)}>
             Editar
           </Button>
@@ -108,6 +122,23 @@ export function ContactDetailView({ contact, companies, tags }: ContactDetailPro
                 <div className="mt-4 border-t border-neutral-100 pt-4">
                   <p className="mb-1 text-xs uppercase tracking-wide text-ink-muted">Notas</p>
                   <p className="whitespace-pre-wrap text-sm text-ink-soft">{contact.notes}</p>
+                </div>
+              ) : null}
+              {contact.customAttributes && Object.keys(contact.customAttributes).length > 0 ? (
+                <div className="mt-4 border-t border-neutral-100 pt-4">
+                  <p className="mb-1 text-xs uppercase tracking-wide text-ink-muted">
+                    Atributos personalizados
+                  </p>
+                  <dl className="space-y-1 text-sm">
+                    {Object.entries(contact.customAttributes).map(([key, value]) => (
+                      <div key={key} className="flex justify-between gap-4">
+                        <dt className="text-ink-muted">{key}</dt>
+                        <dd className="max-w-[60%] truncate text-right text-ink-soft" title={JSON.stringify(value)}>
+                          {typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
               ) : null}
             </CardContent>
@@ -189,7 +220,10 @@ export function ContactDetailView({ contact, companies, tags }: ContactDetailPro
                 {contact.conversations.map((conversation) => (
                   <li key={conversation.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <div>
-                      <Link href="/inbox" className="font-medium text-ink hover:text-accent">
+                      <Link
+                        href={`/inbox?conversation=${encodeURIComponent(conversation.id)}`}
+                        className="font-medium text-ink hover:text-accent"
+                      >
                         {conversation.subject || 'Conversación sin asunto'}
                       </Link>
                       <p className="text-xs text-ink-muted">

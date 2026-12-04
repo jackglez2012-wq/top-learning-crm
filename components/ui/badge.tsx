@@ -8,11 +8,12 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const tones: Record<BadgeTone, string> = {
-  neutral: 'border-neutral-200 bg-neutral-100 text-ink-soft',
-  orange: 'border-accent-border bg-accent-soft text-accent',
+  neutral: 'border-line bg-bone text-ink-soft',
+  // "orange" se conserva por compatibilidad; ahora usa el azul del contrato.
+  orange: 'border-accent-border bg-accent-soft text-deep',
   green: 'border-green-200 bg-green-50 text-green-700',
-  red: 'border-red-200 bg-red-50 text-red-700',
-  blue: 'border-blue-200 bg-blue-50 text-blue-700',
+  red: 'border-cherry-border bg-cherry-soft text-cherry',
+  blue: 'border-accent-border bg-accent-soft text-deep',
 }
 
 export function Badge({ tone = 'neutral', className, ...props }: BadgeProps) {

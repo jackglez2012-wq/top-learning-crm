@@ -137,3 +137,14 @@ export function isReplay(key: string, ttlSeconds = 600): boolean {
   seen.set(key, now)
   return false
 }
+
+/** Firma un payload saliente con HMAC-SHA256 para que n8n pueda verificarlo. */
+export function signWebhookPayload(rawBody: string, secret: string): string {
+  return `sha256=${hmac(secret, rawBody, 'sha256').toString('hex')}`
+}
+
+/** Verifica la cabecera X-Conversa-Signature de un callback entrante. */
+export function verifyWebhookSignature(rawBody: string, signature: string | undefined, secret: string): boolean {
+  if (!signature || !secret) return false
+  return safeEqual(signature, signWebhookPayload(rawBody, secret))
+}

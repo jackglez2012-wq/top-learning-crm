@@ -13,7 +13,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   return (
-    <div className="min-h-screen bg-neutral-100">
+    <div className="min-h-screen bg-bone">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       {sidebarOpen && (
@@ -21,11 +21,11 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
           type="button"
           aria-label="Cerrar menú"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-navy/30 lg:hidden"
         />
       )}
 
-      <div className="lg:pl-60">
+      <div className="lg:pl-56">
         <Topbar user={user} onMenuClick={() => setSidebarOpen(true)} />
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {children}

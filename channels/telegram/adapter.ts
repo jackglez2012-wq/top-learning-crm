@@ -1,4 +1,9 @@
-import type { ChannelAdapter, NormalizedInbound, NormalizedAttachment } from '../types'
+import type {
+  ChannelAdapter,
+  IntegrationSnapshot,
+  NormalizedAttachment,
+  NormalizedInbound,
+} from '../types'
 import {
   asArray,
   asRecord,
@@ -7,24 +12,64 @@ import {
   dateFrom,
   demoHealth,
   demoSendResult,
-  isDemo,
   parseJsonObject,
-  probe,
   verifyDemoToken,
 } from '../shared'
-import { verifyTelegramSecret } from '@/lib/security/webhook'
+import {
+  getHeaderValue,
+  isReplay,
+  safeEqual,
+} from '@/lib/security/webhook'
+
+/** Datos mínimos para registrar el webhook en la Bot API de Telegram. */
+export interface TelegramRegistrationInput {
+  integration: IntegrationSnapshot
+  /** URL pública completa, incluido el token propio de la integración. */
+  url: string
+  /** secret_token enviado por Telegram en X-Telegram-Bot-Api-Secret-Token. */
+  secretToken: string
+}
+
+export interface TelegramRegistrationResult {
+  ok: boolean
+  detail?: string
+}
+
+/** Extensión aditiva del adaptador: el registro de webhook no es parte del contrato común. */
+export interface TelegramAdapter extends ChannelAdapter {
+  registerWebhook(input: TelegramRegistrationInput): Promise<TelegramRegistrationResult>
+}
+
+function descriptionOf(record: Record<string, unknown>, fallback: string): string {
+  const description = asString(record.description)
+  return (description ?? fallback).slice(0, 500)
+}
 
 /** Telegram Bot API: secret_token en el header + sendMessage. */
-export const telegramAdapter: ChannelAdapter = {
+export const telegramAdapter: TelegramAdapter = {
   channel: 'TELEGRAM',
 
   verifyWebhook(envelope, integration) {
-    const secret = integration.credentials.webhookSecret || process.env.TELEGRAM_WEBHOOK_SECRET || ''
-    // Telegram no usa HMAC; compara el secret_token configurado en setWebhook.
-    if (!secret) return verifyDemoToken(envelope, integration)
-    const header = envelope.headers['x-telegram-bot-api-secret-token']
-    const received = Array.isArray(header) ? header[0] : header
-    if (!verifyTelegramSecret(received, secret)) {
+    // Telegram no firma el body: la única prueba es el secret_token de setWebhook.
+    const secret =
+      integration.credentials.webhookSecret?.trim() ||
+      process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ||
+      ''
+    const received = getHeaderValue(envelope.headers, 'x-telegram-bot-api-secret-token') ?? ''
+
+    if (!secret) {
+      // En producción NUNCA basta el token de la URL. El modo DEMO solo se habilita
+      // de forma explícita en desarrollo (TELEGRAM_DEMO_MODE=1).
+      if (process.env.NODE_ENV !== 'production' && process.env.TELEGRAM_DEMO_MODE === '1') {
+        return verifyDemoToken(envelope, integration)
+      }
+      return {
+        ok: false,
+        reason: 'Falta el secreto del webhook (webhookSecret o TELEGRAM_WEBHOOK_SECRET)',
+      }
+    }
+
+    if (!received || !safeEqual(received, secret)) {
       return { ok: false, reason: 'X-Telegram-Bot-Api-Secret-Token inválido' }
     }
     return { ok: true, integrationId: integration.id }
@@ -32,6 +77,12 @@ export const telegramAdapter: ChannelAdapter = {
 
   normalizeInbound(envelope) {
     const payload = parseJsonObject(envelope.rawBody)
+
+    // Dedupe de updates completos: Telegram reintenta el mismo update_id si no
+    // recibe 2xx. La idempotencia definitiva sigue siendo externalMessageId.
+    const updateId = asString(payload.update_id)
+    if (updateId && isReplay(`telegram:${envelope.integrationId}:${updateId}`)) return []
+
     const out: NormalizedInbound[] = []
 
     const events: unknown[] = []
@@ -57,6 +108,7 @@ export const telegramAdapter: ChannelAdapter = {
 
       const callbackId = asString(update.id)
       const messageId = asString(messageRecord.message_id)
+      // Clave de idempotencia existente: chatId:messageId (callback:… para botones).
       const externalMessageId = callbackId
         ? `callback:${callbackId}`
         : `${chatId}:${messageId ?? 'unknown'}`
@@ -75,8 +127,7 @@ export const telegramAdapter: ChannelAdapter = {
         asString(asRecord(messageRecord.audio).file_id)
       if (fileId) {
         attachments.push({
-          // Telegram requiere getFile para resolver la URL pública; se guarda la
-          // referencia y el job FETCH_ATTACHMENT se encarga de descargarla.
+          // Telegram requiere getFile para resolver la URL pública.
           url: `telegram-file://${fileId}`,
           mimeType: messageRecord.document
             ? 'application/octet-stream'
@@ -104,7 +155,7 @@ export const telegramAdapter: ChannelAdapter = {
         attachments: attachments.length ? attachments : undefined,
         sentAt: dateFrom(messageRecord.date ?? update.edit_date, 's'),
         raw: {
-          updateId: asString(payload.update_id),
+          updateId,
           messageId,
           chatId,
           username: asString(fromRecord.username),
@@ -147,18 +198,90 @@ export const telegramAdapter: ChannelAdapter = {
     }
   },
 
+  async registerWebhook({ integration, url, secretToken }) {
+    const token = integration.credentials.botToken?.trim() || process.env.TELEGRAM_BOT_TOKEN?.trim() || ''
+    if (!token) return { ok: false, detail: 'Falta el bot token de Telegram' }
+    if (!secretToken) {
+      return { ok: false, detail: 'Falta el secreto del webhook (webhookSecret o TELEGRAM_WEBHOOK_SECRET)' }
+    }
+
+    try {
+      // getMe verifica que el bot exista antes de sobreescribir su webhook.
+      const meResponse = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(8_000),
+        cache: 'no-store',
+      })
+      const me = asRecord(await meResponse.json().catch(() => ({})))
+      if (!meResponse.ok || me.ok !== true) {
+        return { ok: false, detail: descriptionOf(me, `getMe respondió ${meResponse.status}`) }
+      }
+
+      const response = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url,
+          secret_token: secretToken,
+          allowed_updates: ['message', 'callback_query'],
+        }),
+        signal: AbortSignal.timeout(10_000),
+      })
+      const data = asRecord(await response.json().catch(() => ({})))
+      const ok = response.ok && data.ok === true
+      return {
+        ok,
+        detail: ok
+          ? `Webhook registrado y verificado para ${asString(asRecord(me.result).username) ?? 'el bot'}`
+          : descriptionOf(data, `setWebhook respondió ${response.status}`),
+      }
+    } catch {
+      // No devolver la URL: contiene el token del webhook.
+      return { ok: false, detail: 'No se pudo contactar con Telegram Bot API' }
+    }
+  },
+
   getSetupInfo(ctx) {
-    return buildSetupInfo('TELEGRAM', ctx, {
+    const info = buildSetupInfo('TELEGRAM', ctx, {
       extraInstructions: [
-        'Registra el webhook con setWebhook usando esta URL y el mismo secret_token.',
-        'El bot debe tener el comando /start activo para que el usuario escriba primero.',
+        'Crea el bot con @BotFather y pega aquí el bot token (nunca se muestra en la UI).',
+        'Registra el webhook con setWebhook usando la URL indicada y el mismo valor en secret_token; Telegram lo devuelve como X-Telegram-Bot-Api-Secret-Token.',
+        'No configures el mismo bot con el Telegram Trigger de n8n simultáneamente: elige un único destino de updates.',
+        'El CRM recibe los updates de Telegram y reenvía los eventos a n8n (WebhookDelivery); n8n responde a POST /api/n8n/respond.',
+        'El modo DEMO del webhook solo existe en desarrollo con TELEGRAM_DEMO_MODE=1; en producción el secret_token es obligatorio.',
       ],
     })
+    // El texto genérico de constants.ts se alinea con el botón real de la UI.
+    return {
+      ...info,
+      instructions: info.instructions.map((instruction) => ({
+        ...instruction,
+        detail: instruction.detail.replace('Probar y registrar', 'Registrar webhook'),
+      })),
+    }
   },
 
   async healthCheck(integration) {
-    if (isDemo(integration, ['botToken'])) return demoHealth()
-    const token = integration.credentials.botToken
-    return probe(`https://api.telegram.org/bot${token}/getMe`, {}, 'Bot de Telegram accesible')
+    const token = integration.credentials.botToken?.trim() || process.env.TELEGRAM_BOT_TOKEN?.trim() || ''
+    if (!token) return demoHealth()
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(8_000),
+        cache: 'no-store',
+      })
+      const data = asRecord(await response.json().catch(() => ({})))
+      const ok = response.ok && data.ok === true
+      const username = asString(asRecord(data.result).username)
+      return {
+        ok,
+        detail: ok
+          ? `Bot verificado con getMe${username ? `: @${username}` : ''}`
+          : descriptionOf(data, `getMe respondió ${response.status}`),
+        checkedAt: new Date(),
+      }
+    } catch {
+      return { ok: false, detail: 'No se pudo contactar con Telegram Bot API', checkedAt: new Date() }
+    }
   },
 }

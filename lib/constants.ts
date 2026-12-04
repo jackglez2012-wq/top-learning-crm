@@ -26,6 +26,12 @@ export const DEAL_STATUSES = ['OPEN', 'WON', 'LOST'] as const
 export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const
 export const ARTICLE_STATUSES = ['DRAFT', 'PUBLISHED', 'ARCHIVED'] as const
 export const SUGGESTION_KINDS = ['REPLY', 'SUMMARY', 'CLASSIFICATION', 'TAGS', 'SENTIMENT'] as const
+export const CONVERSATION_MODES = ['AUTOMATIC', 'HUMAN'] as const
+export const MESSAGE_ORIGINS = ['HUMAN', 'AGENT', 'AUTOMATION', 'API', 'BOT'] as const
+export const TEAM_ROLES = ['LEAD', 'MEMBER'] as const
+export const AUTOMATION_ACTIONS = ['NOTIFY_WEBHOOK', 'FIXED_REPLY', 'TAG_CONVERSATION'] as const
+export const WEBHOOK_EVENTS = ['message.created', 'message.updated', 'conversation.updated'] as const
+export const API_KEY_SCOPES = ['read', 'write', 'webhook'] as const
 
 export const STATUS_LABELS: Record<string, string> = {
   OPEN: 'Abierta',
@@ -51,6 +57,13 @@ export const STATUS_LABELS: Record<string, string> = {
   ARCHIVED: 'Archivado',
   WON: 'Ganado',
   LOST: 'Perdido',
+  AUTOMATIC: 'Automático',
+  HUMAN: 'Humano',
+  API: 'API',
+  BOT: 'Bot',
+  NOTIFY_WEBHOOK: 'Notificar webhook',
+  FIXED_REPLY: 'Respuesta fija',
+  TAG_CONVERSATION: 'Etiquetar conversación',
 }
 
 export interface SetupFieldDef {
@@ -211,4 +224,7 @@ export const JOB_KINDS = [
   'INDEX_ARTICLE',
   'SYNC_CHANNEL',
   'DAILY_METRICS',
+  'WEBHOOK_DELIVERY',
+  'RUN_AUTOMATION',
+  'PROCESS_INBOUND_NOTIFICATION',
 ] as const

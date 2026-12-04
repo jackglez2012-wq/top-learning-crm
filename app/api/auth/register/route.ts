@@ -31,6 +31,9 @@ async function uniqueWorkspaceSlug(name: string): Promise<string> {
 }
 
 export const POST = withErrors(async (request: Request) => {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PUBLIC_REGISTRATION !== 'true') {
+    throw new HttpError(403, 'El registro público está desactivado', 'REGISTRATION_DISABLED')
+  }
   const { name, email, password, workspaceName } = await readJson(request, registerSchema)
 
   const existingUser = await prisma.user.findUnique({

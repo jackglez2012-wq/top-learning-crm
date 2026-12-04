@@ -1,8 +1,8 @@
 # Conversa CRM
 
-CRM conversacional propio, construido desde cero: **un único inbox** para todos tus canales, con contactos, empresas, negocios, tareas, centro de ayuda y un motor de IA opcional. Alternativaoriginal, no derivada ni copiada de ningún proyecto existente.
+CRM conversacional propio, construido desde cero: **un único inbox** para todos tus canales, con contactos, empresas, negocios, tareas, equipos, etiquetas, automatizaciones, centro de ayuda y un motor de IA opcional. Código original, no derivado ni copiado de ningún proyecto existente.
 
-> Diseño: minimalista, gris claro, negro y naranja. Interfaz en español.
+> Diseño premium y minimalista: blanco/#F8FAFC, azul Meta `#0866FF`, grafito y rojo cherry solo para errores. Interfaz en español. Proyecto del diplomado de IA y Automatización con n8n de Top Learning, grupo E1598.
 
 ## Qué incluye
 
@@ -11,10 +11,15 @@ CRM conversacional propio, construido desde cero: **un único inbox** para todos
 - **8 canales** listos para configurar: WhatsApp Cloud API, Instagram, Messenger, Telegram, Email, SMS (Twilio), LINE y Voz (Twilio). Cada uno con su apartado de credenciales/IDs, URL de webhook copiable, instrucciones y prueba de conexión.
 - **Adapters de canal** con contrato único (`normalizeInbound`, `sendMessage`, `verifyWebhook`, `getSetupInfo`, `healthCheck`). Modo demo sin credenciales.
 - **CRM**: contactos, empresas, pipeline/kanban de negocios, tareas vencidas y timeline de actividades.
+- **Dashboard ejecutivo** con métricas reales de la base de datos.
+- **Modo automático / humano** por conversación: en humano se registran mensajes pero se bloquean IA y respuestas de n8n (verificado en servidor justo antes de enviar).
+- **Equipos y miembros**, catálogo de etiquetas con CRUD y reglas de automatización.
+- **Webhooks salientes firmados (HMAC)**, API keys `cw_live_*` y endpoint `/api/n8n/respond` con idempotencia y control de modo.
+- **Telegram real**: validación con `secret_token`, deduplicación por `update_id`, `sendMessage` y registro de webhook con confirmación.
 - **Help center**: colecciones, artículos Markdown y sitio público en `/help/[slug]`.
-- **IA opcional**: proveedor OpenAI-compatible, Ollama o proveedor local sin red; sugerencias, resúmenes, clasificación y RAG básico sobre la base de conocimiento.
+- **IA opcional**: proveedor OpenAI-compatible, Ollama o proveedor local sin red; sugerencias, resúmenes, clasificación y RAG básico.
 - **Tiempo real** vía SSE con fallback de polling, y **trabajos en background** con reintentos y backoff exponencial.
-- **Listo para Vercel**: Next.js 15 App Router, `vercel.json` con crons, generación de esquema PostgreSQL y variables documentadas.
+- **Listo para Vercel**: Next.js 15 App Router, `vercel.json` con crons, migración PostgreSQL/Supabase, RLS opcional y variables documentadas.
 
 ## Arranque rápido (local)
 
@@ -27,7 +32,7 @@ npm run db:setup     # prisma db push + seed
 npm run dev
 ```
 
-Abre http://localhost:3000 y entra con:
+Abre http://localhost:3000 (empieza en `/dashboard`) y entra con:
 
 - **Email:** `admin@conversa.local`
 - **Contraseña:** `admin123`
@@ -103,12 +108,20 @@ channels/       adapters de los 8 canales + registry
 components/     UI, inbox, CRM, integraciones, help, IA, reportes
 services/       lógica de negocio independiente de React
 lib/            prisma, auth, seguridad, realtime, IA, cola de jobs
-prisma/         esquema canónico (SQLite) + seed
-docs/           arquitectura, investigación de APIs y contrato de implementación
+prisma/         esquema canónico (SQLite), migración Postgres, RLS y seed
+docs/           arquitectura, investigación de APIs y contratos de implementación
 scripts/        conmutador de BD y worker local
+tests/          pruebas unitarias, smoke end-to-end y mock de n8n
 ```
 
-Ver `docs/ARCHITECTURE.md` para el modelo de datos, contratos y decisiones de diseño; `docs/RESEARCH_channels.md` para endpoints, firmas y límites de cada proveedor.
+Documentación principal:
+
+- `API_DOCUMENTATION.md` — endpoints reales, autenticación, contrato de eventos y errores.
+- `DEPLOYMENT.md` — GitHub, Vercel, Postgres/Supabase, Telegram y n8n.
+- `TEST_REPORT.md` — pruebas ejecutadas, resultados y pendientes.
+- `n8n-crm-integration.json` — workflow importable con respuesta fija y punto de extensión para IA.
+- `HANDOFF.md` — traspaso de contexto entre sesiones de OpenCode.
+- `docs/ARCHITECTURE.md` y `docs/RESEARCH_channels.md` — decisiones y APIs de proveedores.
 
 ## Verificación
 

@@ -9,8 +9,11 @@ const COOKIE_NAME = 'conversa_session'
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7
 
 function secret() {
-  const value = process.env.AUTH_SECRET || 'dev-only-secret-change-me-in-production'
-  return new TextEncoder().encode(value)
+  const value = process.env.AUTH_SECRET
+  if (!value && process.env.NODE_ENV === 'production') {
+    throw new Error('AUTH_SECRET es obligatorio en producción')
+  }
+  return new TextEncoder().encode(value || 'dev-only-secret-change-me')
 }
 
 export interface Session {

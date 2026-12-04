@@ -27,3 +27,23 @@ export const MESSAGE_STATUS_LABELS: Record<string, string> = {
   READ: 'Leído',
   FAILED: 'Fallido',
 }
+
+export const MODE_LABELS: Record<string, string> = {
+  AUTOMATIC: 'Automático',
+  HUMAN: 'Humano',
+}
+
+export const ORIGIN_LABELS: Record<string, string> = {
+  HUMAN: 'Humano',
+  AGENT: 'Agente',
+  AUTOMATION: 'Automatización',
+  API: 'API',
+  BOT: 'Bot',
+}
+
+export const SENDER_TYPE_LABELS: Record<string, string> = {
+  CONTACT: 'Cliente',
+  AGENT: 'Agente',
+  BOT: 'Bot',
+  SYSTEM: 'Sistema',
+}

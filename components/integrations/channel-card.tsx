@@ -2,24 +2,54 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowUpRight, Loader2 } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Loader2,
+  Mail,
+  MessageCircle,
+  MessageSquare,
+  Phone,
+  Send,
+  Smartphone,
+  type LucideIcon,
+} from 'lucide-react'
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
 import type { ChannelDef } from '@/lib/constants'
 import { formatDate } from '@/lib/utils'
 import type { IntegrationDto } from '@/services/integrations'
-import { StatusBadge } from './status-badge'
+import { RegisterWebhookButton } from './register-webhook-button'
+import { effectiveStatus, StatusBadge, type IntegrationDisplayStatus } from './status-badge'
 import { WebhookCopy } from './webhook-copy'
 
 export interface ChannelCardProps {
   channel: ChannelDef
   integration: IntegrationDto | null
+  /** Canales aún no verificados se muestran como "Disponible próximamente". */
+  comingSoon?: boolean
 }
 
-/** Tarjeta de canal en /integrations: color propio, estado y acceso a configuración. */
-export function ChannelCard({ channel, integration }: ChannelCardProps) {
+const ICONS: Record<string, LucideIcon> = {
+  TELEGRAM: Send,
+  WHATSAPP: MessageCircle,
+  INSTAGRAM: MessageCircle,
+  MESSENGER: MessageSquare,
+  EMAIL: Mail,
+  SMS: Smartphone,
+  LINE: MessageCircle,
+  VOICE: Phone,
+}
+
+/** Tarjeta de canal en /integrations: estado verificado, error y webhook real. */
+export function ChannelCard({ channel, integration, comingSoon = false }: ChannelCardProps) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const Icon = ICONS[channel.id] ?? MessageSquare
+
+  const verified = effectiveStatus(integration) === 'CONNECTED'
+  const status: IntegrationDisplayStatus =
+    comingSoon && !verified ? 'COMING_SOON' : effectiveStatus(integration)
+  const disabled = status === 'COMING_SOON'
 
   async function configure() {
     if (integration) {
@@ -57,23 +87,21 @@ export function ChannelCard({ channel, integration }: ChannelCardProps) {
     <Card className="flex flex-col">
       <CardHeader className="flex-row items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="mt-1 h-3 w-3 shrink-0 rounded-sm"
-            style={{ backgroundColor: channel.accent }}
-          />
+          <span className="rounded-lg bg-accent-soft p-2 text-accent">
+            <Icon className="h-4 w-4" aria-hidden="true" />
+          </span>
           <div className="min-w-0">
             <CardTitle className="truncate">{channel.label}</CardTitle>
             <p className="text-xs text-ink-muted">{channel.tagline}</p>
           </div>
         </div>
-        <StatusBadge status={integration?.status ?? 'DISCONNECTED'} />
+        <StatusBadge status={status} />
       </CardHeader>
 
       <CardContent className="flex flex-1 flex-col gap-4">
         <p className="text-sm leading-relaxed text-ink-soft">{channel.description}</p>
 
-        {integration && (
+        {integration && !disabled && (
           <div className="space-y-1 text-xs text-ink-muted">
             <p>
               <span className="font-medium text-ink-soft">Cuenta:</span> {integration.identifier}
@@ -83,21 +111,34 @@ export function ChannelCard({ channel, integration }: ChannelCardProps) {
               {formatDate(integration.lastSyncedAt, true)}
             </p>
             {integration.lastError && (
-              <p className="text-red-600">{integration.lastError}</p>
+              <p className="text-cherry">Último error: {integration.lastError}</p>
             )}
           </div>
         )}
 
         <div className="mt-auto space-y-3">
-          {integration && <WebhookCopy url={integration.webhookUrl} />}
-          {error && <p className="text-xs text-red-600">{error}</p>}
-          <Button variant="secondary" size="sm" onClick={configure} disabled={busy} className="w-full">
+          {integration && !disabled && <WebhookCopy url={integration.webhookUrl} />}
+          {channel.id === 'TELEGRAM' && integration && (
+            <RegisterWebhookButton
+              integrationId={integration.id}
+              credentialsReady={integration.configuredCredentials.includes('botToken')}
+              className="w-full"
+            />
+          )}
+          {error && <p className="text-xs text-cherry">{error}</p>}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={configure}
+            disabled={busy || disabled}
+            className="w-full"
+          >
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <ArrowUpRight className="h-4 w-4" />
             )}
-            {integration ? 'Configurar' : 'Configurar canal'}
+            {disabled ? 'Disponible próximamente' : integration ? 'Configurar' : 'Configurar canal'}
           </Button>
         </div>
       </CardContent>

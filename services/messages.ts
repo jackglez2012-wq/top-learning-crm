@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { HttpError } from '@/lib/api'
+import { MESSAGE_ORIGINS } from '@/lib/constants'
 import { enqueueJob } from '@/lib/jobs/enqueue'
 import { publishEvent } from '@/lib/realtime/publish'
 
@@ -61,16 +62,45 @@ export interface CreateOutboundMessageInput {
   senderId: string
   body: string
   isInternal: boolean
+  /** Origen del mensaje. Por defecto HUMAN (operador en la bandeja). */
+  origin?: string
+}
+
+/**
+ * `senderType` describe al emisor desde el punto de vista del canal; `origin`
+ * describe quién generó el mensaje dentro de la app. Un operador humano siempre
+ * es AGENT, mientras que automatización, API y bot son BOT.
+ */
+function senderTypeFor(origin: string): string {
+  return origin === 'AUTOMATION' || origin === 'API' || origin === 'BOT' ? 'BOT' : 'AGENT'
 }
 
 export async function createOutboundMessage(
   input: CreateOutboundMessageInput,
 ): Promise<MessageWithSender> {
+  const origin = input.origin ?? 'HUMAN'
+  if (!MESSAGE_ORIGINS.includes(origin as (typeof MESSAGE_ORIGINS)[number])) {
+    throw new HttpError(400, 'Origen de mensaje no válido', 'INVALID_ORIGIN')
+  }
+
   const conversation = await prisma.conversation.findFirst({
     where: { id: input.conversationId, workspaceId: input.workspaceId },
-    select: { id: true, integrationId: true, firstReplyAt: true },
+    select: { id: true, integrationId: true, firstReplyAt: true, mode: true },
   })
   if (!conversation) throw new HttpError(404, 'Conversación no encontrada', 'NOT_FOUND')
+
+  // El modo se comprueba aquí, justo antes de persistir/enviar: no basta con
+  // que n8n iniciara el job cuando la conversación estaba en modo automático.
+  if (
+    (origin === 'AUTOMATION' || origin === 'API') &&
+    conversation.mode !== 'AUTOMATIC'
+  ) {
+    throw new HttpError(
+      423,
+      'La conversación está en modo humano; la automatización está pausada',
+      'MODE_HUMAN',
+    )
+  }
 
   const now = new Date()
 
@@ -82,9 +112,10 @@ export async function createOutboundMessage(
         integrationId: conversation.integrationId,
         senderId: input.senderId,
         direction: 'OUTBOUND',
-        senderType: 'AGENT',
+        senderType: senderTypeFor(origin),
         body: input.body,
         isInternal: input.isInternal,
+        origin,
         // Las notas internas nunca se envían al proveedor: no quedan en cola.
         status: input.isInternal ? 'SENT' : 'QUEUED',
       },
@@ -111,10 +142,15 @@ export async function createOutboundMessage(
     })
   }
 
+  // Nota: no llamamos a dispatchWebhook aquí. El evento saliente ya queda
+  // registrado como OutboxEvent y el webhook de entrada es quien dispara n8n;
+  // volver a despacharlo aquí provocaría un ciclo.
   await publishEvent(input.workspaceId, 'message.created', {
     conversationId: conversation.id,
     messageId: message.id,
     isInternal: input.isInternal,
+    origin: message.origin,
+    senderType: message.senderType,
   })
 
   return message

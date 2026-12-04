@@ -7,6 +7,10 @@ out
 *.db
 *.db-journal
 *.tsbuildinfo
+
+# Artefactos de prueba y archivo personal del usuario (no parte del CRM)
+tests/mock-n8n-last.json
+Práctica 26-nov.png
 prisma/dev.db
 prisma/*.db
 .DS_Store

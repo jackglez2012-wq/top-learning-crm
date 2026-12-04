@@ -28,6 +28,9 @@ export interface ContactListItem {
   companyId: string | null
   company?: CompanySummary | null
   tags: ContactTagDto[]
+  customAttributes?: unknown
+  /** Solo presente en respuestas de /api/contacts?duplicate=... */
+  possibleDuplicate?: boolean
   lastSeenAt: DateValue | null
   createdAt: DateValue
 }

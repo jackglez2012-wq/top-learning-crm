@@ -8,7 +8,8 @@ import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select, Textar
 import type { SetupFieldDef } from '@/lib/constants'
 import type { SetupInfo } from '@/channels/types'
 import type { IntegrationDto } from '@/services/integrations'
-import { StatusBadge } from './status-badge'
+import { RegisterWebhookButton } from './register-webhook-button'
+import { effectiveStatus, StatusBadge } from './status-badge'
 import { WebhookCopy } from './webhook-copy'
 
 export interface SetupFormProps {
@@ -108,7 +109,7 @@ export function SetupForm({ integration, fields, setup }: SetupFormProps) {
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-3">
           <CardTitle>Credenciales y configuración</CardTitle>
-          <StatusBadge status={integration.status} />
+          <StatusBadge status={effectiveStatus(integration)} />
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -188,13 +189,19 @@ export function SetupForm({ integration, fields, setup }: SetupFormProps) {
               {busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlugZap className="h-4 w-4" />}
               Probar conexión
             </Button>
+            {integration.channel === 'TELEGRAM' && (
+              <RegisterWebhookButton
+                integrationId={integration.id}
+                credentialsReady={integration.configuredCredentials.includes('botToken')}
+              />
+            )}
             {integration.lastError && (
-              <span className="text-xs text-red-600">Último error: {integration.lastError}</span>
+              <span className="text-xs text-cherry">Último error: {integration.lastError}</span>
             )}
           </div>
 
           {message && <p className="text-sm text-green-700">{message}</p>}
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-cherry">{error}</p>}
         </CardContent>
       </Card>
 

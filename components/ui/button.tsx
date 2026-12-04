@@ -10,13 +10,14 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-white hover:bg-accent/90 focus-visible:ring-accent/40',
+  primary:
+    'bg-accent text-white hover:bg-deep focus-visible:ring-accent/40',
   secondary:
-    'border border-neutral-200 bg-white text-ink hover:bg-neutral-50 focus-visible:ring-neutral-300',
+    'border border-line bg-white text-ink hover:border-neutral-300 hover:bg-bone focus-visible:ring-neutral-300',
   ghost:
-    'bg-transparent text-ink-soft hover:bg-neutral-100 hover:text-ink focus-visible:ring-neutral-300',
+    'bg-transparent text-ink-soft hover:bg-bone hover:text-ink focus-visible:ring-neutral-300',
   danger:
-    'border border-red-200 bg-white text-red-600 hover:bg-red-50 focus-visible:ring-red-200',
+    'border border-cherry-border bg-white text-cherry hover:bg-cherry-soft focus-visible:ring-cherry/30',
 }
 
 const sizes: Record<ButtonSize, string> = {
@@ -33,8 +34,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors duration-150',
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white',
         'disabled:pointer-events-none disabled:opacity-50',
         variants[variant],
         sizes[size],

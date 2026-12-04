@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { readJson, withErrors } from '@/lib/api'
 import { requireUser } from '@/lib/auth'
+import { MESSAGE_ORIGINS } from '@/lib/constants'
 import { apiOk } from '@/lib/utils'
 import { createOutboundMessage, listMessages } from '@/services/messages'
 
 const postSchema = z.object({
   body: z.string().trim().min(1, 'Escribe un mensaje').max(5000),
   isInternal: z.boolean().default(false),
+  origin: z.enum(MESSAGE_ORIGINS).default('HUMAN'),
 })
 
 const querySchema = z.object({
@@ -45,6 +47,7 @@ export const POST = withErrors(async (req: Request, ctx: RouteContext) => {
     senderId: session.userId,
     body: body.body,
     isInternal: body.isInternal ?? false,
+    origin: body.origin,
   })
   return apiOk(message)
 })

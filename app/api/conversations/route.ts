@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { withErrors } from '@/lib/api'
 import { requireUser } from '@/lib/auth'
-import { CHANNEL_IDS, CONVERSATION_STATUSES } from '@/lib/constants'
+import { CHANNEL_IDS, CONVERSATION_MODES, CONVERSATION_STATUSES } from '@/lib/constants'
 import { apiOk } from '@/lib/utils'
 import { listConversations } from '@/services/conversations'
 
@@ -9,6 +9,9 @@ const querySchema = z.object({
   channel: z.enum(CHANNEL_IDS).optional(),
   status: z.enum(CONVERSATION_STATUSES).optional(),
   assigneeId: z.string().min(1).optional(),
+  mode: z.enum(CONVERSATION_MODES).optional(),
+  teamId: z.string().min(1).optional(),
+  contactId: z.string().min(1).optional(),
   unread: z
     .enum(['true', 'false', '1', '0'])
     .optional()

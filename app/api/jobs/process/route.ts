@@ -7,8 +7,9 @@ export const runtime = 'nodejs'
 export const maxDuration = 60
 
 function authorized(request: Request): boolean {
+  if (process.env.NODE_ENV !== 'production') return true
   const secret = process.env.CRON_SECRET
-  if (!secret || process.env.NODE_ENV !== 'production') return true
+  if (!secret) return false
   const header = request.headers.get('authorization')
   return header === `Bearer ${secret}`
 }
