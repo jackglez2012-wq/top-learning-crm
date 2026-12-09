@@ -3,7 +3,7 @@
   "buildCommand": "npm run db:postgres && npx prisma generate --schema prisma/schema.postgres.prisma && npx next build",
   "framework": "nextjs",
   "crons": [
-    { "path": "/api/jobs/process", "schedule": "*/5 * * * *" },
+    { "path": "/api/jobs/process", "schedule": "0 4 * * *" },
     { "path": "/api/cron/daily-metrics", "schedule": "5 0 * * *" }
   ]
 }
