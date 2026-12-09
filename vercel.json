@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "prisma generate && next build",
+  "buildCommand": "npm run db:postgres && npx prisma generate --schema prisma/schema.postgres.prisma && npx next build",
   "framework": "nextjs",
   "crons": [
     { "path": "/api/jobs/process", "schedule": "*/5 * * * *" },
