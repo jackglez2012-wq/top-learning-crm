@@ -1,6 +1,12 @@
 # Despliegue — CRM conversacional Top Learning
 
-Estado: **preparado para Vercel; aún no desplegado**. No hay URL real generada. Las credenciales de GitHub/Vercel/Telegram las configura el usuario.
+Estado: **desplegado en Vercel** (plan Hobby), con PostgreSQL en Supabase.
+
+- URL de producción: https://top-learning-crm-sercor1.vercel.app
+- Repositorio: https://github.com/jackglez2012-wq/top-learning-crm
+- Proyecto de Supabase: `top-learning-crm` (ID `bnlvocnqqswynkbtnliy`), región Americas.
+- Las credenciales se configuraron como variables de entorno en Vercel; no se versionan.
+- Cron de procesamiento ajustado a diario (`0 4 * * *`) por el límite del plan Hobby.
 
 ## 1. Repositorio GitHub (privado por defecto)
 
