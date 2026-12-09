@@ -5,6 +5,7 @@ out
 .env.local
 .env.*.local
 .env.deploy
+.gh-token
 *.db
 *.db-journal
 *.tsbuildinfo
