@@ -48,7 +48,24 @@ export interface IntegrationPatch {
 }
 
 export function getAppUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '')
+  const configured = (
+    process.env.NEXT_PUBLIC_APP_URL ??
+    process.env.APP_URL ??
+    'http://localhost:3000'
+  ).replace(/\/$/, '')
+  // En producción en Vercel, NEXT_PUBLIC_APP_URL puede apuntar a un dominio de
+  // despliegue protegido por SSO (p. ej. *-sercor1.vercel.app), inalcanzable
+  // para Telegram. En ese caso se prefiere el dominio de producción real.
+  const prodDomain = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+  if (prodDomain && process.env.VERCEL_ENV === 'production') {
+    try {
+      const host = new URL(configured).hostname
+      if (host.endsWith('.vercel.app') && host !== prodDomain) return `https://${prodDomain}`
+    } catch {
+      // configured no es una URL válida: se devuelve tal cual.
+    }
+  }
+  return configured
 }
 
 function toJson(value: unknown): Prisma.InputJsonValue {
