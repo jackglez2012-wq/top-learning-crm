@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Bot,
   Briefcase,
   Inbox,
   KeyRound,
@@ -45,6 +46,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/integrations', label: 'Integraciones', icon: Plug },
       { href: '/help', label: 'Centro de ayuda', icon: LifeBuoy },
       { href: '/reports', label: 'Reportes', icon: BarChart3 },
+      { href: '/assistant', label: 'Chatbot IA', icon: Bot },
     ],
   },
   {

@@ -82,21 +82,86 @@ export class KeywordProvider implements AiProvider {
   }
 }
 
+export interface ResolvedAiConfig {
+  enabled: boolean
+  /** Nombre del proveedor que realmente se usaría (openrouter | openai | ollama | keyword). */
+  provider: string
+  model: string
+}
+
+export const OPENROUTER_DEFAULT_MODEL = 'meta/muse-ember-1.1:free'
+
+/**
+ * Resuelve la configuración efectiva de IA.
+ * - `AI_ENABLED=true` en el entorno es el interruptor maestro.
+ * - Si el workspace tiene una fila AiSetting con enabled=false, manda el workspace.
+ * - Si no hay fila, manda el entorno (útil en despliegues solo por variables).
+ * - El proveedor/modelo del entorno mandan sobre los guardados, salvo que el
+ *   workspace tenga uno propio distinto y no haya variables de proveedor.
+ */
+export function resolveAiConfig(setting?: AiProviderSetting | null): ResolvedAiConfig {
+  const envEnabled = process.env.AI_ENABLED === 'true'
+  const enabled = envEnabled && setting?.enabled !== false
+
+  const settingProvider = setting?.provider?.toLowerCase()
+  const envProvider = process.env.AI_PROVIDER?.toLowerCase()
+  const provider = envProvider || settingProvider || 'openai'
+
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim() || ''
+  const openAiKey = process.env.OPENAI_API_KEY?.trim() || ''
+  const hasOpenAiKey = Boolean(openAiKey && !openAiKey.startsWith('sk-or-'))
+
+  let resolvedProvider = provider
+  if (provider === 'openrouter') {
+    if (!openRouterKey && !openAiKey.startsWith('sk-or-')) resolvedProvider = 'keyword'
+    else resolvedProvider = 'openrouter'
+  } else if (provider === 'openai') {
+    if (hasOpenAiKey) resolvedProvider = 'openai'
+    else if (openRouterKey || openAiKey.startsWith('sk-or-')) resolvedProvider = 'openrouter'
+    else resolvedProvider = 'keyword'
+  } else if (provider === 'ollama') {
+    resolvedProvider = process.env.OLLAMA_BASE_URL ? 'ollama' : 'keyword'
+  } else {
+    resolvedProvider = 'keyword'
+  }
+
+  let model = 'local'
+  if (resolvedProvider === 'openrouter') {
+    // Todo con modelos Free: se ignora cualquier modelo de pago configurado por error.
+    const candidates = [
+      process.env.OPENROUTER_MODEL,
+      process.env.AI_MODEL,
+      settingProvider === 'openrouter' ? setting?.model : undefined,
+      OPENROUTER_DEFAULT_MODEL,
+    ]
+    model = candidates.find((candidate) => candidate?.endsWith(':free')) || OPENROUTER_DEFAULT_MODEL
+  } else if (resolvedProvider === 'openai') {
+    model = setting?.model && setting.model !== 'gpt-4o-mini' ? setting.model : process.env.AI_MODEL || setting?.model || 'gpt-4o-mini'
+  } else if (resolvedProvider === 'ollama') {
+    model = setting?.model || process.env.AI_MODEL || 'llama3.1'
+  }
+
+  return { enabled: enabled && resolvedProvider !== 'keyword', provider: resolvedProvider, model }
+}
+
 /** Resuelve el proveedor activo. Nunca lanza: ante cualquier duda usa el local. */
 export function getAiProvider(setting?: AiProviderSetting | null): AiProvider {
-  const envEnabled = process.env.AI_ENABLED === 'true'
-  const enabled = setting?.enabled === true && envEnabled
-  if (!enabled) return new KeywordProvider()
-
-  const provider = (setting?.provider ?? process.env.AI_PROVIDER ?? 'openai').toLowerCase()
-  const model = setting?.model ?? process.env.AI_MODEL ?? 'gpt-4o-mini'
+  const config = resolveAiConfig(setting)
+  if (!config.enabled) return new KeywordProvider()
 
   try {
-    if (provider === 'openai' && process.env.OPENAI_API_KEY) {
-      return new OpenAiProvider(model, process.env.OPENAI_API_KEY)
+    if (config.provider === 'openrouter') {
+      const key = process.env.OPENROUTER_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim() || ''
+      return new OpenAiProvider(config.model, key, {
+        baseUrl: 'https://openrouter.ai/api/v1',
+        name: 'openrouter',
+      })
     }
-    if (provider === 'ollama' && process.env.OLLAMA_BASE_URL) {
-      return new OllamaProvider(model, process.env.OLLAMA_BASE_URL)
+    if (config.provider === 'openai') {
+      return new OpenAiProvider(config.model, process.env.OPENAI_API_KEY?.trim() || '')
+    }
+    if (config.provider === 'ollama') {
+      return new OllamaProvider(config.model, process.env.OLLAMA_BASE_URL as string)
     }
   } catch {
     // Configuración incompleta: degradamos al proveedor local sin lanzar.

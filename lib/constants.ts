@@ -25,7 +25,7 @@ export const MESSAGE_STATUSES = ['QUEUED', 'SENT', 'DELIVERED', 'READ', 'FAILED'
 export const DEAL_STATUSES = ['OPEN', 'WON', 'LOST'] as const
 export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const
 export const ARTICLE_STATUSES = ['DRAFT', 'PUBLISHED', 'ARCHIVED'] as const
-export const SUGGESTION_KINDS = ['REPLY', 'SUMMARY', 'CLASSIFICATION', 'TAGS', 'SENTIMENT'] as const
+export const SUGGESTION_KINDS = ['REPLY', 'SUMMARY', 'CLASSIFICATION', 'TAGS', 'SENTIMENT', 'IMPROVE'] as const
 export const CONVERSATION_MODES = ['AUTOMATIC', 'HUMAN'] as const
 export const MESSAGE_ORIGINS = ['HUMAN', 'AGENT', 'AUTOMATION', 'API', 'BOT'] as const
 export const TEAM_ROLES = ['LEAD', 'MEMBER'] as const
@@ -216,7 +216,7 @@ function textLike(): 'text' {
 
 export const CHANNEL_MAP: Record<string, ChannelDef> = Object.fromEntries(CHANNELS.map((c) => [c.id, c]))
 
-export const AI_PROVIDERS = ['openai', 'anthropic', 'ollama', 'custom'] as const
+export const AI_PROVIDERS = ['openrouter', 'openai', 'anthropic', 'ollama', 'custom'] as const
 
 export const JOB_KINDS = [
   'SEND_MESSAGE',

@@ -3,7 +3,7 @@ import { withErrors, readJson } from '@/lib/api'
 import { requireUser } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { apiOk } from '@/lib/utils'
-import { getAiProvider } from '@/lib/ai/provider'
+import { getAiProvider, resolveAiConfig } from '@/lib/ai/provider'
 import { buildAnswerPrompt } from '@/lib/ai/prompts'
 import { searchKnowledge } from '@/lib/ai/rag'
 
@@ -18,7 +18,7 @@ export const POST = withErrors(async (request: Request) => {
   const chunks = await searchKnowledge(session.workspaceId, input.query)
   const setting = await prisma.aiSetting.findUnique({ where: { workspaceId: session.workspaceId } })
   const provider = getAiProvider(setting)
-  const enabled = setting?.enabled === true && process.env.AI_ENABLED === 'true'
+  const enabled = resolveAiConfig(setting).enabled
 
   let answer = ''
   if (chunks.length > 0) {

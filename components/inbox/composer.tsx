@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type KeyboardEvent } from 'react'
+import { Sparkles, WandSparkles } from 'lucide-react'
 import { Button, Select, Textarea } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { errorMessage } from './api'
@@ -15,6 +16,7 @@ interface ComposerProps {
   /** En modo humano el composer no ofrece sugerencias automáticas. */
   humanMode: boolean
   disabled?: boolean
+  conversationId?: string | null
 }
 
 export function Composer({
@@ -25,11 +27,13 @@ export function Composer({
   sending,
   humanMode,
   disabled = false,
+  conversationId,
 }: ComposerProps) {
   const [body, setBody] = useState('')
   const [isInternal, setIsInternal] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [aiNote, setAiNote] = useState<string | null>(null)
 
   const working = sending || busy || disabled
 
@@ -67,6 +71,38 @@ export function Composer({
     }
   }
 
+  async function aiAnswer(payload: Record<string, unknown>): Promise<string> {
+    const response = await fetch('/api/ai/assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const parsed = (await response.json()) as { data?: { answer?: string }; error?: { message?: string } }
+    if (!response.ok || !parsed.data?.answer) {
+      throw new Error(parsed.error?.message ?? 'La IA no pudo generar el texto')
+    }
+    return parsed.data.answer
+  }
+
+  function suggestReply() {
+    if (!conversationId || working) return
+    void run(async () => {
+      const answer = await aiAnswer({ action: 'suggest-reply', conversationId })
+      setBody(answer)
+      setAiNote('Sugerencia IA insertada en el borrador. Revísala antes de enviar.')
+    })
+  }
+
+  function improveDraft() {
+    const text = body.trim()
+    if (!text || working) return
+    void run(async () => {
+      const answer = await aiAnswer({ action: 'improve-text', text })
+      setBody(answer)
+      setAiNote('Texto mejorado con IA. Revísalo antes de enviar.')
+    })
+  }
+
   return (
     <div className="border-t border-neutral-200 bg-white p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -100,8 +136,32 @@ export function Composer({
         </div>
 
         <span className="ml-auto text-[11px] text-ink-muted">
-          {humanMode ? 'Respuesta manual · sin sugerencias' : 'Respuesta desde la bandeja'}
+          {humanMode ? 'Respuesta manual · IA bajo demanda' : 'Respuesta desde la bandeja'}
         </span>
+      </div>
+
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={suggestReply}
+          disabled={working || !conversationId}
+          className="gap-1"
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          {working ? 'La IA trabaja…' : 'Sugerir respuesta IA'}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={improveDraft}
+          disabled={working || !body.trim()}
+          className="gap-1"
+        >
+          <WandSparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          Mejorar texto
+        </Button>
+        {aiNote && <span className="text-[11px] text-ink-muted">{aiNote}</span>}
       </div>
 
       <Textarea

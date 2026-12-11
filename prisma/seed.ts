@@ -177,7 +177,7 @@ async function main() {
   await prisma.aiSetting.upsert({
     where: { workspaceId: workspace.id },
     update: {},
-    create: { workspaceId: workspace.id, enabled: false, provider: 'openai', model: 'gpt-4o-mini', features: { suggestions: true, summary: true, classification: true } },
+    create: { workspaceId: workspace.id, enabled: false, provider: 'openrouter', model: 'meta/muse-ember-1.1:free', features: { suggestions: true, summary: true, classification: true, rag: true, chat: true } },
   })
 
   await prisma.activity.upsert({

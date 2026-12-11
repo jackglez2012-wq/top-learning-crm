@@ -7,6 +7,7 @@ import { AI_PROVIDERS } from '@/lib/constants'
 import { safeJson } from '@/lib/utils'
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from '@/components/ui'
 import { KnowledgeSearch } from '@/components/ai/knowledge-search'
+import { AiAssistant } from '@/components/ai/ai-assistant'
 
 const aiSchema = z.object({
   enabled: z.boolean(),
@@ -88,7 +89,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
             </label>
             <label className="block text-xs font-medium uppercase tracking-wide text-ink-muted">
               Proveedor
-              <Select name="provider" defaultValue={setting?.provider ?? 'openai'}>
+              <Select name="provider" defaultValue={setting?.provider ?? 'openrouter'}>
                 {AI_PROVIDERS.map((provider) => (
                   <option key={provider} value={provider}>{provider}</option>
                 ))}
@@ -96,7 +97,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
             </label>
             <label className="block text-xs font-medium uppercase tracking-wide text-ink-muted">
               Modelo
-              <Input name="model" defaultValue={setting?.model ?? 'gpt-4o-mini'} required />
+              <Input name="model" defaultValue={setting?.model ?? 'meta/muse-ember-1.1:free'} required />
+              <span className="mt-1 block text-[11px] text-ink-muted">En OpenRouter se usan solo modelos gratuitos (:free).</span>
             </label>
 
             <fieldset className="space-y-2">
@@ -125,16 +127,19 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
       <Card>
         <CardHeader><CardTitle>Estado del entorno</CardTitle></CardHeader>
         <CardContent>
-          <dl className="grid gap-3 text-sm sm:grid-cols-3">
+          <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div><dt className="text-xs uppercase text-ink-muted">AI_ENABLED</dt><dd className="text-ink">{process.env.AI_ENABLED === 'true' ? 'Activado' : 'Desactivado'}</dd></div>
+            <div><dt className="text-xs uppercase text-ink-muted">OPENROUTER_API_KEY</dt><dd className="text-ink">{process.env.OPENROUTER_API_KEY ? 'Configurada' : 'No configurada'}</dd></div>
+            <div><dt className="text-xs uppercase text-ink-muted">AI_MODEL</dt><dd className="break-all text-ink">{process.env.OPENROUTER_MODEL || process.env.AI_MODEL || 'meta/muse-ember-1.1:free'}</dd></div>
             <div><dt className="text-xs uppercase text-ink-muted">OPENAI_API_KEY</dt><dd className="text-ink">{process.env.OPENAI_API_KEY ? 'Configurada' : 'No configurada'}</dd></div>
-            <div><dt className="text-xs uppercase text-ink-muted">OLLAMA_BASE_URL</dt><dd className="text-ink">{process.env.OLLAMA_BASE_URL ?? 'No configurada'}</dd></div>
           </dl>
           <p className="mt-3 text-xs text-ink-muted">
             Si la IA está desactivada o faltan credenciales, se usa el proveedor local (sin llamadas de red).
           </p>
         </CardContent>
       </Card>
+
+      <AiAssistant />
 
       <KnowledgeSearch />
     </div>

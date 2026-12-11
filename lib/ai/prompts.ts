@@ -1,6 +1,6 @@
 /** Prompts centralizados y versionados para las sugerencias y el RAG. */
 
-export type SuggestionKind = 'REPLY' | 'SUMMARY' | 'CLASSIFICATION' | 'TAGS' | 'SENTIMENT'
+export type SuggestionKind = 'REPLY' | 'SUMMARY' | 'CLASSIFICATION' | 'TAGS' | 'SENTIMENT' | 'IMPROVE'
 
 export const PROMPT_VERSION = 'v1'
 
@@ -17,6 +17,7 @@ const INSTRUCTIONS: Record<SuggestionKind, string> = {
   CLASSIFICATION: 'Clasifica la conversación. Devuelve: intención, idioma y sentimiento, separados por comas.',
   TAGS: 'Sugiere hasta 4 etiquetas cortas en español separadas por comas.',
   SENTIMENT: 'Indica el sentimiento del cliente (positivo, neutro o negativo) y una raz breve.',
+  IMPROVE: 'Mejora el texto del agente: corrige ortografía, hazlo cordial, claro y breve, en español. Devuelve solo el texto mejorado, sin explicaciones.',
 }
 
 export function buildSuggestionPrompt(context: PromptContext): { system: string; prompt: string } {

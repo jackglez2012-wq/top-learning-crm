@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Bot, RotateCcw, UserRound } from 'lucide-react'
+import { Bot, RotateCcw, Sparkles, UserRound } from 'lucide-react'
 import { Badge, Button, EmptyState, Select } from '@/components/ui'
 import { CHANNEL_MAP, STATUS_LABELS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
@@ -72,6 +72,9 @@ export function ConversationPanel({
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [summary, setSummary] = useState<string | null>(null)
+  const [summaryBusy, setSummaryBusy] = useState(false)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -79,6 +82,8 @@ export function ConversationPanel({
 
   useEffect(() => {
     setActionError(null)
+    setSummary(null)
+    setSummaryError(null)
   }, [conversation?.id])
 
   if (!conversation) {
@@ -106,6 +111,28 @@ export function ConversationPanel({
       setActionError(errorMessage(caught))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function summarizeWithAi() {
+    if (!conversation || summaryBusy) return
+    setSummaryBusy(true)
+    setSummaryError(null)
+    try {
+      const response = await fetch('/api/ai/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'summarize', conversationId: conversation.id }),
+      })
+      const parsed = (await response.json()) as { data?: { answer?: string }; error?: { message?: string } }
+      if (!response.ok || !parsed.data?.answer) {
+        throw new Error(parsed.error?.message ?? 'No se pudo resumir la conversación')
+      }
+      setSummary(parsed.data.answer)
+    } catch (caught) {
+      setSummaryError(errorMessage(caught))
+    } finally {
+      setSummaryBusy(false)
     }
   }
 
@@ -225,6 +252,17 @@ export function ConversationPanel({
               Reabrir
             </Button>
           )}
+
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy || summaryBusy}
+            onClick={() => void summarizeWithAi()}
+            className="gap-1"
+          >
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            {summaryBusy ? 'Resumiendo…' : 'Resumir con IA'}
+          </Button>
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
@@ -243,6 +281,15 @@ export function ConversationPanel({
             Control humano: la automatización está pausada. Los mensajes siguen registrándose.
           </p>
         )}
+        {summary && (
+          <div className="mt-2 rounded-lg border border-accent-border bg-accent-soft px-3 py-2 text-xs text-ink-soft">
+            <p className="mb-1 flex items-center gap-1 font-medium text-deep">
+              <Sparkles className="h-3 w-3" aria-hidden="true" /> Resumen IA
+            </p>
+            <div className="whitespace-pre-wrap leading-5">{summary}</div>
+          </div>
+        )}
+        {summaryError && <p className="mt-2 text-xs text-red-600">{summaryError}</p>}
         {actionError && <p className="mt-2 text-xs text-red-600">{actionError}</p>}
       </div>
 
@@ -274,6 +321,7 @@ export function ConversationPanel({
         sending={sending}
         humanMode={human}
         disabled={busy}
+        conversationId={conversation.id}
       />
     </div>
   )
